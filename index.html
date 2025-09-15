@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Deep Dive: Digital Filter Design on FPGA for Low Power</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Slate & Cyan -->
+    <!-- Application Structure Plan: The application structure remains a single-page dashboard with fixed sidebar navigation for rapid, non-linear access to topics. This update significantly deepens the content. A new "Deep Dive" section has been added to house fundamental theory (FIR vs. IIR, Quantization), separating it from the project-specific methodology. The "Methodology" section is now broken into granular sub-sections for greater clarity. The "Interview Prep" section has been massively expanded and categorized. This hierarchical structure allows the user to start with a high-level overview and then drill down into theory, process, or Q&A as needed for comprehensive interview preparation. The flow is designed for both learning and quick reference. -->
+    <!-- Visualization & Content Choices: 
+        - Project Flow Diagram: Goal: Organize process. Method: Clickable HTML/CSS blocks. Interaction: Scrolls to detailed sections. Justification: Reinforces the workflow visually and provides intuitive navigation.
+        - Filter Comparison Table (FIR vs. IIR): Goal: Compare concepts. Method: HTML table. Justification: A standard and clear way to present technical trade-offs.
+        - Lattice Stage Diagram: Goal: Explain structure. Method: HTML/CSS flexbox. Justification: Visually represents the dataflow of a core project component without using SVG, making it easy to understand the hardware mapping.
+        - Verification Signal Charts: Goal: Demonstrate results. Method: Chart.js Line Charts. Interaction: Hover for details. Justification: Standard, effective visualization for signal processing.
+        - Deep Dive & Interview Q&A: Goal: Inform/Organize dense text. Method: Nested Accordions. Interaction: Click to expand/collapse. Justification: Manages information density, preventing user overload and allowing focused study of specific topics.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 40vh;
+        }
+        @media (min-width: 768px) { .chart-container { height: 350px; } }
+        .nav-link { transition: all 0.2s ease-in-out; }
+        .nav-link.active, .nav-link:hover { background-color: #0891b2; color: #ffffff; transform: translateX(4px); }
+        .content-card { background-color: #ffffff; border-radius: 0.75rem; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
+        .flow-step { transition: all 0.3s ease; cursor: pointer; }
+        .flow-step:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); border-color: #06b6d4; }
+        .accordion-button { transition: background-color 0.2s ease; }
+        .accordion-content { max-height: 0; overflow: hidden; transition: max-height 0.5s ease-in-out; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div class="flex flex-col md:flex-row min-h-screen">
+        <aside class="w-full md:w-64 bg-white md:border-r border-slate-200 p-4 md:p-6 md:fixed md:h-full">
+            <h1 class="text-xl font-bold text-cyan-700">Project Deep Dive</h1>
+            <p class="text-sm text-slate-500 mb-6">FPGA Digital Filter Design</p>
+            <nav id="navigation" class="flex flex-row md:flex-col md:space-y-1 overflow-x-auto pb-2 md:pb-0">
+                <a href="#overview" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg">Overview</a>
+                <a href="#deepdive" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg">Deep Dive: Concepts</a>
+                <a href="#methodology" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg">Project Methodology</a>
+                <a href="#design" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg ml-4 text-sm">1. Design</a>
+                <a href="#implementation" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg ml-4 text-sm">2. Implementation</a>
+                <a href="#verification" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg ml-4 text-sm">3. Verification</a>
+                <a href="#lowpower" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg">Low Power Techniques</a>
+                <a href="#interview" class="nav-link flex-shrink-0 text-slate-600 font-medium py-2 px-3 rounded-lg">Comprehensive Q&A</a>
+            </nav>
+        </aside>
+
+        <main class="flex-1 md:ml-64 p-4 sm:p-6 lg:p-8">
+            <section id="overview" class="mb-12">
+                <div class="content-card p-6">
+                    <h2 class="text-2xl font-bold text-cyan-800 mb-2">Design of Digital Filters on FPGA for Low Power Applications</h2>
+                     <p class="text-slate-600 mb-4">This page provides an interactive, in-depth analysis of the project conducted from August 2023 to May 2024. It is designed as a comprehensive revision tool, covering fundamental theory, detailed methodology, and a robust set of interview questions to ensure complete mastery of the project's concepts and execution.</p>
+                </div>
+            </section>
+
+            <section id="deepdive" class="mb-12">
+                <h2 class="text-2xl font-bold text-cyan-800 mb-4">Deep Dive: Core Concepts & Theory</h2>
+                <div class="space-y-3">
+                    <div class="accordion-item content-card">
+                        <button class="accordion-button w-full text-left font-semibold p-4 flex justify-between items-center rounded-lg hover:bg-slate-50">FIR vs. IIR Filters: Why it Matters for FPGAs</button>
+                        <div class="accordion-content">
+                            <div class="p-4 pt-0 text-slate-600">
+                                <p class="mb-4">Digital filters are broadly categorized into Finite Impulse Response (FIR) and Infinite Impulse Response (IIR). The choice has significant implications for hardware implementation.</p>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm text-left border-collapse">
+                                        <thead>
+                                            <tr class="border-b">
+                                                <th class="p-2 font-semibold">Characteristic</th>
+                                                <th class="p-2 font-semibold">FIR Filter</th>
+                                                <th class="p-2 font-semibold">IIR Filter</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="border-b"><td class="p-2">Structure</td><td class="p-2">Non-recursive (no feedback)</td><td class="p-2">Recursive (uses feedback)</td></tr>
+                                            <tr class="border-b"><td class="p-2">Stability</td><td class="p-2"><span class="font-semibold text-green-600">Always stable</span></td><td class="p-2">Can be unstable if not designed carefully</td></tr>
+                                            <tr class="border-b"><td class="p-2">Phase Response</td><td class="p-2">Easily achieves linear phase</td><td class="p-2">Non-linear phase</td></tr>
+                                            <tr class="border-b"><td class="p-2">Complexity</td><td class="p-2">Higher order (more taps/coeffs) for same sharpness</td><td class="p-2">Lower order (computationally cheaper)</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <p class="mt-4 font-semibold">Project Relevance: The lattice structure is a type of FIR filter implementation. For hardware, FIR filters are often preferred because their inherent stability removes a major design risk. Their structure is also highly regular, making them perfect for creating deeply pipelined, high-throughput designs on an FPGA.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item content-card">
+                        <button class="accordion-button w-full text-left font-semibold p-4 flex justify-between items-center rounded-lg hover:bg-slate-50">The Lattice Structure Advantage</button>
+                        <div class="accordion-content">
+                             <div class="p-4 pt-0 text-slate-600">
+                                <p class="mb-4">While FIR filters can be built in a direct-form (a simple tapped delay line), the lattice structure was chosen for specific hardware advantages:</p>
+                                <ul class="list-disc list-inside space-y-2 mb-4">
+                                    <li><b>Modularity:</b> The filter is built from identical repeating stages. This simplifies HDL coding and makes it easy to change the filter order by just adding or removing stages.</li>
+                                    <li><b>Good Numerical Properties:</b> The reflection coefficients (k-parameters) used in lattice filters are less sensitive to quantization than direct-form coefficients. This means the hardware performance more closely matches the theoretical model, even with limited bit precision.</li>
+                                    <li><b>Pipelining:</b> Each lattice stage can be easily pipelined by adding registers between stages, allowing for very high clock speeds.</li>
+                                </ul>
+                                <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 text-center">
+                                    <h4 class="font-semibold mb-2">Single Lattice Stage Dataflow</h4>
+                                    <div class="flex items-center justify-center p-2">
+                                        <span class="mr-2">x_in</span><div class="w-10 h-px bg-slate-400"></div><span>+</span><div class="w-4 h-4 border-2 border-slate-500 rounded-full flex items-center justify-center text-xs">Σ</div><div class="w-10 h-px bg-slate-400"></div><span class="ml-2">x_out</span>
+                                    </div>
+                                    <div class="flex items-center justify-around my-1">
+                                       <div class="w-px h-10 bg-slate-400"></div><div class="w-px h-10 bg-slate-400"></div>
+                                    </div>
+                                     <div class="flex items-center justify-center">
+                                        <div class="w-16 text-center"><div class="p-1 border border-cyan-500 rounded bg-cyan-50">x K</div></div>
+                                        <div class="p-1 border border-slate-500 rounded bg-slate-100">Z<sup>-1</sup></div>
+                                        <div class="w-16 text-center"><div class="p-1 border border-cyan-500 rounded bg-cyan-50">x K</div></div>
+                                    </div>
+                                     <div class="flex items-center justify-around my-1">
+                                       <div class="w-px h-10 bg-slate-400"></div><div class="w-px h-10 bg-slate-400"></div>
+                                    </div>
+                                     <div class="flex items-center justify-center p-2">
+                                        <span class="mr-2">g_in</span><div class="w-10 h-px bg-slate-400"></div><span>+</span><div class="w-4 h-4 border-2 border-slate-500 rounded-full flex items-center justify-center text-xs">Σ</div><div class="w-10 h-px bg-slate-400"></div><span class="ml-2">g_out</span>
+                                    </div>
+                                </div>
+                             </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item content-card">
+                        <button class="accordion-button w-full text-left font-semibold p-4 flex justify-between items-center rounded-lg hover:bg-slate-50">From MATLAB to FPGA: Quantization Explained</button>
+                        <div class="accordion-content">
+                            <div class="p-4 pt-0 text-slate-600">
+                                <p class="mb-4">This is one of the most critical steps. MATLAB uses 64-bit double-precision floating-point numbers, offering huge range and precision. FPGAs work best with fixed-point numbers for efficiency and low power. The process of converting from floating-point to fixed-point is called <b>quantization</b>.</p>
+                                <p class="mb-2">A fixed-point number has a fixed number of bits for the integer part and the fractional part. For example, a Q3.12 format means 1 sign bit, 3 integer bits, and 12 fractional bits.</p>
+                                <h4 class="font-semibold mt-4 mb-2">Challenges Introduced by Quantization:</h4>
+                                <ul class="list-disc list-inside space-y-2">
+                                    <li><b>Quantization Noise:</b> Rounding or truncating the coefficients and signals introduces small errors, which manifest as noise in the output. Choosing enough fractional bits minimizes this.</li>
+                                    <li><b>Overflow/Saturation:</b> If the result of an operation exceeds the maximum value the integer bits can represent, it will "wrap around" (overflow), causing large errors. This must be managed by choosing enough integer bits or implementing saturation logic.</li>
+                                </ul>
+                                <p class="mt-4">The key task was to analyze the range of values for coefficients and signals in the MATLAB simulation to determine the optimal fixed-point format (e.g., Q4.11, Q2.13) that preserved filter accuracy without wasting hardware resources.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="methodology" class="mb-12">
+                 <h2 class="text-2xl font-bold text-cyan-800 mb-4">Project Methodology Flow</h2>
+                <div class="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-0">
+                    <div id="flow-design" class="flow-step content-card p-4 w-full md:w-1/3 text-center border-2 border-transparent">
+                        <div class="text-2xl mb-2">1</div><h3 class="font-bold text-cyan-700">Mathematical Design</h3><p class="text-sm text-slate-500">MATLAB Simulation & Coefficient Extraction</p>
+                    </div>
+                    <div class="text-2xl text-slate-400 mx-4 hidden md:block">→</div>
+                     <div id="flow-implementation" class="flow-step content-card p-4 w-full md:w-1/3 text-center border-2 border-transparent">
+                        <div class="text-2xl mb-2">2</div><h3 class="font-bold text-cyan-700">Hardware Implementation</h3><p class="text-sm text-slate-500">Vivado RTL Design, Sim & Synthesis</p>
+                    </div>
+                    <div class="text-2xl text-slate-400 mx-4 hidden md:block">→</div>
+                    <div id="flow-verification" class="flow-step content-card p-4 w-full md:w-1/3 text-center border-2 border-transparent">
+                        <div class="text-2xl mb-2">3</div><h3 class="font-bold text-cyan-700">Hardware Verification</h3><p class="text-sm text-slate-500">Real-time Testing with DSO</p>
+                    </div>
+                </div>
+            </section>
+
+            <div id="design" class="mb-12 content-card p-6">
+                <h3 class="text-xl font-bold text-cyan-800 mb-4">Phase 1 (Detailed): Mathematical Design</h3>
+                <p class="text-slate-600 mb-4">This phase used MATLAB's Filter Designer toolbox (`fdatool`) to translate high-level requirements into mathematical coefficients.</p>
+                <ul class="list-disc list-inside space-y-2 text-slate-600">
+                    <li><b>Specification:</b> Defined the filter type (Low-pass FIR), sampling frequency (e.g., 48 kHz for audio), cutoff frequency (e.g., 4 kHz), passband ripple, and stopband attenuation.</li>
+                    <li><b>Coefficient Generation:</b> MATLAB calculated the optimal filter coefficients (direct-form) to meet the specifications.</li>
+                    <li><b>Conversion to Lattice:</b> A standard algorithm (e.g., Schur algorithm) was used to convert the direct-form coefficients into the reflection coefficients (k-parameters) required for the lattice structure.</li>
+                    <li><b>Fixed-Point Modeling:</b> A fixed-point version of the filter was simulated in MATLAB to analyze the effects of quantization and determine the minimum required bit-width to maintain performance. This step is crucial for a successful hardware implementation.</li>
+                </ul>
+            </div>
+
+            <div id="implementation" class="mb-12 content-card p-6">
+                <h3 class="text-xl font-bold text-cyan-800 mb-4">Phase 2 (Detailed): Hardware Implementation</h3>
+                <p class="text-slate-600 mb-4">This phase used the Vivado Design Suite to create the physical circuit on the Artix-7 FPGA.</p>
+                <ul class="list-disc list-inside space-y-2 text-slate-600">
+                    <li><b>RTL Coding (Verilog/VHDL):</b> The modular lattice structure was coded. A key aspect was using <b>non-blocking assignments (`<=`)</b> for all state elements (registers) to ensure proper synchronous logic behavior and enable pipelining.</li>
+                    <li><b>Functional Simulation:</b> A Verilog testbench was created to verify the logical correctness of the filter. This involved generating input signals (like sine waves), feeding them to the filter module, and checking if the output matched the expected results from the MATLAB fixed-point model.</li>
+                    <li><b>Synthesis:</b> Vivado's synthesis engine converted the RTL code into a gate-level netlist using the Artix-7's primitive components (LUTs, FFs, DSPs). Timing constraints (e.g., `create_clock`) were provided to guide the tool.</li>
+                    <li><b>Implementation (Place & Route):</b> The tool physically placed the logic cells onto the FPGA fabric and routed the connections between them. The goal was to meet the timing constraints (i.e., ensure signals could travel between registers within one clock cycle).</li>
+                    <li><b>Resource & Power Analysis:</b> After implementation, reports were generated to check the final resource utilization (how many LUTs/DSPs were used) and to estimate the power consumption. This was used to validate the low-power design choices.</li>
+                </ul>
+            </div>
+
+            <div id="verification" class="mb-12 content-card p-6">
+                <h3 class="text-xl font-bold text-cyan-800 mb-4">Phase 3 (Detailed): Hardware Verification</h3>
+                <p class="text-slate-600 mb-6">The final proof of success. The setup involved a signal generator, the FPGA board, and a Digital Storage Oscilloscope (DSO).</p>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="font-semibold text-lg text-slate-800 mb-2 text-center">Input Signal</h3>
+                        <p class="text-sm text-slate-500 mb-4 text-center">A clean low-frequency sine wave combined with high-frequency noise.</p>
+                        <div class="chart-container"><canvas id="inputSignalChart"></canvas></div>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-lg text-slate-800 mb-2 text-center">Filtered Output Signal</h3>
+                        <p class="text-sm text-slate-500 mb-4 text-center">The expected output after the filter removes the high-frequency noise.</p>
+                        <div class="chart-container"><canvas id="outputSignalChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <section id="lowpower" class="mb-12 content-card p-6">
+                <h2 class="text-2xl font-bold text-cyan-800 mb-4">Advanced Low Power Techniques</h2>
+                <ul class="space-y-4">
+                    <li class="flex items-start"><span class="text-cyan-600 font-bold text-xl mr-4 mt-1">✓</span><div><h4 class="font-semibold">Clock Gating</h4><p class="text-slate-600">Using a clock enable (CE) signal to stop registers from toggling when their data is not needed. Vivado can infer this automatically from well-written RTL (e.g., `if (enable) q <= d;`). This is a primary method for reducing dynamic power.</p></div></li>
+                    <li class="flex items-start"><span class="text-cyan-600 font-bold text-xl mr-4 mt-1">✓</span><div><h4 class="font-semibold">Pipelining for Lower Voltage</h4><p class="text-slate-600">By adding pipeline registers, we shorten the critical path (longest combinational delay). This allows the design to run at the same frequency but with a lower supply voltage, which has a quadratic effect on reducing power ($P \propto V^2$).</p></div></li>
+                    <li class="flex items-start"><span class="text-cyan-600 font-bold text-xl mr-4 mt-1">✓</span><div><h4 class="font-semibold">Utilizing DSP Slices</h4><p class="text-slate-600">The Artix-7 has dedicated DSP48E1 slices, which are hardened silicon blocks optimized for multiply-accumulate operations. Using these instead of synthesizing multipliers from general-purpose logic (LUTs) is drastically more power- and area-efficient.</p></div></li>
+                </ul>
+            </section>
+
+            <section id="interview" class="mb-12">
+                 <h2 class="text-2xl font-bold text-cyan-800 mb-4">Comprehensive Interview Q&A</h2>
+                 <div class="space-y-3">
+                    <div class="accordion-item content-card">
+                        <button class="accordion-button w-full text-left font-semibold p-4 flex justify-between items-center rounded-lg hover:bg-slate-50">Conceptual Questions</button>
+                        <div class="accordion-content p-4 pt-0">
+                            <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">What's the difference between FIR and IIR filters, and why was your lattice (FIR) structure a good choice?</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">IIR filters use feedback, making them computationally efficient but potentially unstable and causing non-linear phase distortion. FIR filters have no feedback, so they are always stable and can easily have a linear phase response, which is crucial for preserving signal shape in applications like audio or imaging. Our lattice structure is a form of FIR, and we chose it because its inherent stability and modular, pipeline-friendly structure are perfect for a robust FPGA implementation.</p></div>
+                            </div>
+                            <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">Explain fixed-point arithmetic and how you chose the precision.</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">Fixed-point represents fractional numbers using a fixed number of integer and fractional bits. I chose the precision through analysis in MATLAB. First, I simulated the filter with floating-point values to find the maximum and minimum values of all internal signals; this determined the number of integer bits needed to prevent overflow. Then, I simulated with MATLAB's Fixed-Point Designer, gradually reducing the number of fractional bits until the filter's frequency response started to deviate unacceptably from the ideal. This gave us the minimum number of fractional bits needed, balancing precision with resource usage.</p></div>
+                            </div>
+                        </div>
+                    </div>
+                     <div class="accordion-item content-card">
+                        <button class="accordion-button w-full text-left font-semibold p-4 flex justify-between items-center rounded-lg hover:bg-slate-50">Design & Implementation Questions</button>
+                        <div class="accordion-content p-4 pt-0">
+                            <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">Walk me through your Vivado flow from RTL to bitstream.</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">1. **RTL Design:** Wrote the filter logic in Verilog. 2. **Simulation:** Created a testbench to functionally verify the RTL against MATLAB's results. 3. **Synthesis:** Converted the RTL to a gate-level netlist, applying timing constraints. 4. **Implementation:** Vivado placed the synthesized logic onto the Artix-7 and routed the connections. 5. **Timing Analysis:** Checked the post-implementation timing report to confirm setup and hold times were met. 6. **Bitstream Generation:** Created the final programming file to configure the FPGA.</p></div>
+                            </div>
+                             <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">If your design failed timing, what steps would you take to fix it?</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">First, I'd analyze the critical path in the Vivado timing report. To fix it, my primary strategy would be **pipelining**: adding registers along the long combinational path to break it into shorter, faster stages. I could also explore logic optimization in the RTL code or try different synthesis strategies in Vivado to see if the tool could find a better implementation.</p></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item content-card">
+                        <button class="accordion-button w-full text-left font-semibold p-4 flex justify-between items-center rounded-lg hover:bg-slate-50">Project Reflection Questions</button>
+                        <div class="accordion-content p-4 pt-0">
+                             <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">What was the biggest challenge in this project?</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">The biggest challenge was the quantization process. It was a careful balancing act. Using too few bits would ruin the filter's performance, but using too many would waste power and resources. It required an iterative process of simulation in MATLAB and analysis of the hardware resource reports from Vivado to find the sweet spot where performance specifications were met with the most efficient hardware possible.</p></div>
+                            </div>
+                            <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">How did you verify power consumption?</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">We used the Vivado Power Analyzer. After a post-implementation timing simulation, we could generate a switching activity interchange format (SAIF) file. This file captures the toggle rates of all the nets in the design. By feeding this realistic activity data into the power analyzer, along with our design constraints, we got a much more accurate power estimate than a simple static analysis.</p></div>
+                            </div>
+                             <div class="accordion-item mt-2 border-t pt-2">
+                                <button class="accordion-button w-full text-left font-medium p-2 flex justify-between items-center rounded-lg hover:bg-slate-50">What would you do differently if you started again?</button>
+                                <div class="accordion-content text-sm text-slate-600"><p class="p-2 pt-0">I would integrate hardware considerations earlier into the MATLAB design phase. Initially, I focused purely on the mathematical ideal. Next time, I would build the fixed-point model in MATLAB from day one and script the entire flow, from generating coefficients to creating a testbench stimulus file. This would create a tighter design loop and allow me to find quantization issues much faster, rather than discovering them after already writing the RTL.</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const sections = document.querySelectorAll('main section, main > div[id]');
+        const navLinks = document.querySelectorAll('#navigation a');
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const id = entry.target.getAttribute('id');
+                    navLinks.forEach(link => {
+                        link.classList.remove('active');
+                        if (link.getAttribute('href') === `#${id}`) {
+                            link.classList.add('active');
+                        }
+                    });
+                }
+            });
+        }, { rootMargin: '-50% 0px -50% 0px', threshold: 0 });
+        sections.forEach(section => observer.observe(section));
+        navLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const targetId = e.currentTarget.getAttribute('href');
+                const targetSection = document.querySelector(targetId);
+                if (targetSection) {
+                    targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            });
+        });
+
+        document.querySelectorAll('.accordion-button').forEach(button => {
+            button.addEventListener('click', () => {
+                const content = button.nextElementSibling;
+                const isExpanded = content.style.maxHeight && content.style.maxHeight !== '0px';
+                
+                if (button.closest('.accordion-item').parentElement.classList.contains('accordion-content')) {
+                    // This is a nested accordion
+                } else {
+                    // This is a top-level accordion, close others
+                    button.closest('.space-y-3').querySelectorAll('.accordion-content').forEach(c => {
+                        if (c !== content) c.style.maxHeight = '0px';
+                    });
+                }
+
+                if (isExpanded) {
+                    content.style.maxHeight = '0px';
+                } else {
+                    content.style.maxHeight = content.scrollHeight + 'px';
+                    // If a parent accordion is expanding, we need to adjust its max-height
+                    let parent = content.parentElement.closest('.accordion-content');
+                    if (parent && parent.style.maxHeight !== '0px') {
+                        parent.style.maxHeight = parent.scrollHeight + content.scrollHeight + 'px';
+                    }
+                }
+            });
+        });
+        
+        const flowSteps = {'flow-design': '#design', 'flow-implementation': '#implementation', 'flow-verification': '#verification'};
+        for (const [key, value] of Object.entries(flowSteps)) {
+            const el = document.getElementById(key);
+            if (el) el.addEventListener('click', () => document.querySelector(value)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        }
+
+        function generateSignalData() {
+            const data = { labels: [], inputData: [], outputData: [] };
+            const samples = 200;
+            for (let i = 0; i < samples; i++) {
+                data.labels.push(i);
+                const mainSignal = Math.sin(i * 2 * Math.PI / (samples / 2)); 
+                const noise = 0.4 * Math.sin(i * 2 * Math.PI / (samples / 10)); 
+                data.inputData.push(mainSignal + noise);
+                data.outputData.push(mainSignal); 
+            }
+            return data;
+        }
+
+        const signalData = generateSignalData();
+        const chartConfig = {
+            type: 'line',
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: -1.5, max: 1.5 }, x: { display: false }}, elements: { point: { radius: 0 }, line: { tension: 0.1, borderWidth: 2 }}, plugins: { legend: { display: false }}}
+        };
+        
+        const inputCtx = document.getElementById('inputSignalChart');
+        if (inputCtx) new Chart(inputCtx, { ...chartConfig, data: { labels: signalData.labels, datasets: [{ label: 'Input Signal', data: signalData.inputData, borderColor: '#ef4444' }]}});
+        const outputCtx = document.getElementById('outputSignalChart');
+        if (outputCtx) new Chart(outputCtx, { ...chartConfig, data: { labels: signalData.labels, datasets: [{ label: 'Output Signal', data: signalData.outputData, borderColor: '#22c55e' }]}});
+    });
+    </script>
+</body>
+</html>
+
